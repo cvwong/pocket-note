@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Pocket Notes: a terminal notes and todo app.
 
-Notes are saved to ~/notes.txt after every key. Todos live in ~/todos.json.
-TAB switches between the Notes and Todo tabs, ESC quits.
+Notes are saved to ~/notes.txt after every key; Ctrl+O opens Save As to write
+them to any name and path, and that choice is remembered. Todos live in
+~/todos.json. TAB switches between the Notes and Todo tabs, ESC quits.
 """
 import curses
 import json
@@ -10,15 +11,57 @@ import locale
 import os
 import sys
 
-NOTES_PATH = os.path.expanduser("~/notes.txt")
-TODOS_PATH = os.path.expanduser("~/todos.json")
+HOME_DIR = os.path.expanduser("~")
+NOTES_PATH = os.path.join(HOME_DIR, "notes.txt")
+TODOS_PATH = os.path.join(HOME_DIR, "todos.json")
+CONFIG_PATH = os.path.join(HOME_DIR, ".config", "pocket-notes.json")
 MIN_COLS = 36
 MIN_ROWS = 8
 
 
+def expand_path(raw):
+    """Turn typed text into an absolute path: ~ expands, relative joins $HOME.
+
+    Nothing is created and no directory is required to exist — only the parent
+    directory has to be there when the file is actually written.
+    """
+    raw = raw.strip()
+    if not raw:
+        return ""
+    raw = os.path.expanduser(raw)
+    if not os.path.isabs(raw):
+        raw = os.path.join(HOME_DIR, raw)
+    return os.path.normpath(raw)
+
+
+def read_config(path=CONFIG_PATH):
+    """Last Save As choice, as a dict; anything malformed is ignored."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_config(notes_path, path=CONFIG_PATH):
+    tmp = path + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(tmp, "w") as f:
+            json.dump({"notes_path": notes_path}, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 class App:
-    def __init__(self, notes_path=None, todos_path=None):
-        self.notes_path = notes_path or NOTES_PATH
+    def __init__(self, notes_path=None, todos_path=None, config_path=None):
+        self.config_path = config_path or CONFIG_PATH
+        self.notes_path = notes_path or read_config(self.config_path).get("notes_path") or NOTES_PATH
+        if not isinstance(self.notes_path, str):
+            self.notes_path = NOTES_PATH
         self.todos_path = todos_path or TODOS_PATH
         self.notes = self._read_notes()
         self.todos = self._read_todos()
@@ -26,6 +69,11 @@ class App:
         self.selected = 0
         self.scroll = 0
         self.draft = ""
+        self.prompt = None      # "save" while the Save As prompt is open
+        self.prompt_text = ""   # what has been typed into it
+        self.message = ""       # one-shot status shown in the footer area
+        self.message_style = ""
+        self.confirm_target = ""  # the path the overwrite question is about
 
     # ------------------------------------------------------------ persistence
 
@@ -103,12 +151,101 @@ class App:
         self.todos[self.selected]["done"] = not self.todos[self.selected]["done"]
         self.save_todos()
 
+    # ------------------------------------------------------------ save as
+
+    def open_save_prompt(self):
+        self.prompt = "save"
+        # Seed with a bare filename rather than the whole current path: the
+        # usual case is "same folder, new name", and the hint line shows the
+        # folder a relative answer lands in.
+        self.prompt_text = os.path.basename(self.notes_path)
+        self.message = ""
+        self.message_style = ""
+
+    def save_prompt_key(self, key):
+        if key == "ESC":
+            self._close_prompt()
+        elif key == "ENTER":
+            self._commit_save()
+        elif key == "BACKSPACE":
+            if self.message_style == "confirm":
+                self._clear_message()
+            self.prompt_text = self.prompt_text[:-1]
+        elif len(key) == 1 and key.isprintable():
+            # Editing the name after an overwrite question answers it: the
+            # question was about the old text, which is no longer the target.
+            self._clear_message()
+            self.prompt_text += key
+
+    def _clear_message(self):
+        self.message = ""
+        self.message_style = ""
+        self.confirm_target = ""
+
+    def _close_prompt(self):
+        self.prompt = None
+        self.prompt_text = ""
+
+    def _commit_save(self):
+        target = expand_path(self.prompt_text)
+        confirming = self.message_style == "confirm" and self.confirm_target == target
+        if not target:
+            return self._refuse("Save as: type a file name")
+        if os.path.isdir(target):
+            return self._refuse("Save as: that is a directory")
+        if os.path.isfile(target) and not self._same_file(target, self.notes_path) and not confirming:
+            # First ENTER on an existing file asks; ENTER again overwrites it.
+            self.message = "Overwrite %s? ENTER yes · ESC no" % display_path(target)
+            self.message_style = "confirm"
+            self.confirm_target = target
+            return
+        self._write_to(target)
+
+    def _refuse(self, text):
+        self.message, self.message_style = text, "error"
+
+    @staticmethod
+    def _same_file(a, b):
+        try:
+            return os.path.realpath(a) == os.path.realpath(b)
+        except OSError:
+            return False
+
+    def _write_to(self, target):
+        try:
+            parent = os.path.dirname(target)
+            if parent and not os.path.isdir(parent):
+                os.makedirs(parent, exist_ok=True)
+            with open(target, "w") as f:
+                f.write(self.notes)
+        except (OSError, UnicodeError) as exc:
+            self.message = "Save failed: %s" % (getattr(exc, "strerror", None) or exc)
+            self.message_style = "error"
+            return
+        self.notes_path = target
+        write_config(target, self.config_path)
+        self._close_prompt()
+        self.message, self.message_style = "Saved to %s" % display_path(target), "ok"
+
     # ------------------------------------------------------------ input
 
     def handle_key(self, key):
         """Handle one normalized key. Returns True to quit."""
+        if self.prompt is not None:
+            self.save_prompt_key(key)
+            return False
+        # A status line is a one-shot: any key clears it and then acts normally.
+        # The exception is the overwrite question, which stays up so a key that
+        # is meaningful in the prompt (Backspace, a character) can still edit it;
+        # ESC below cancels it.
+        if self.message:
+            self._clear_message()
         if key == "ESC":
             return True
+        if key == "CTRL_O":
+            if self.mode == "notes":
+                self.open_save_prompt()
+            return False
         if key == "TAB":
             self.mode = "todos" if self.mode == "notes" else "notes"
             return False
@@ -211,13 +348,13 @@ def draw_header(stdscr, app, cols):
     put_line(stdscr, 1, "─" * cols)
 
 
-def draw_footer(stdscr, full, short, cols):
+def draw_footer(stdscr, full, short, cols, attr=curses.A_REVERSE):
     limit = cols - 1
     text = full if len(full) <= limit else short
     if len(text) > limit:
         text = text[:max(0, limit - 1)] + "…" if limit else ""
     pad = max(0, (limit - len(text)) // 2)
-    put_line(stdscr, stdscr.getmaxyx()[0] - 1, " " * pad + text, curses.A_REVERSE)
+    put_line(stdscr, stdscr.getmaxyx()[0] - 1, " " * pad + text, attr)
 
 
 def draw_notes(stdscr, app, rows, cols):
@@ -227,11 +364,40 @@ def draw_notes(stdscr, app, rows, cols):
     shown = lines[-visible:]
     for i, line in enumerate(shown):
         put(stdscr, 2 + i, 1, line)
-    draw_footer(stdscr, "TAB todos · ESC quit · saved to ~/notes.txt",
-                "TAB todos · ESC quit", cols)
     cursor_y = 2 + len(shown) - 1
     cursor_x = min(cols - 1, 1 + len(shown[-1]))
+    if app.prompt == "save":
+        return draw_save_prompt(stdscr, app, rows, cols)
+    if app.message:
+        style = curses.A_BOLD if app.message_style in ("error", "confirm") else curses.A_DIM
+        draw_footer(stdscr, app.message, app.message, cols, style)
+        return cursor_y, cursor_x
+    draw_footer(stdscr, "Ctrl+O save as · TAB todos · ESC quit · " + display_path(app.notes_path),
+                "Ctrl+O save · ESC quit", cols)
     return cursor_y, cursor_x
+
+
+def display_path(path):
+    home = HOME_DIR + os.sep
+    return "~/" + path[len(home):] if path.startswith(home) else path
+
+
+def draw_save_prompt(stdscr, app, rows, cols):
+    y = rows - 2
+    label = "Save as: "
+    put(stdscr, y, 1, label, curses.A_DIM)
+    avail = max(1, cols - 1 - (1 + len(label)))
+    # Show the tail of a long path so the name being edited stays visible.
+    text = app.prompt_text[-avail:]
+    put(stdscr, y, 1 + len(label), text)
+    target = expand_path(app.prompt_text)
+    hint = ("→ " + display_path(target)) if target else "type a name; ~ and relative paths ok"
+    if app.message:
+        hint, style = app.message, curses.A_BOLD
+    else:
+        style = curses.A_DIM
+    draw_footer(stdscr, hint, hint, cols, style)
+    return y, min(cols - 1, 1 + len(label) + len(text))
 
 
 def draw_todos(stdscr, app, rows, cols):
@@ -294,6 +460,8 @@ def normalize_key(key):
         return "BACKSPACE"
     if key == "\x03":
         return "CTRL_C"
+    if key == "\x0f":
+        return "CTRL_O"
     return key
 
 

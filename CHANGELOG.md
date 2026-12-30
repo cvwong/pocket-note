@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-30
+
+- Added **Save As** (`Ctrl+O`, Notes tab): name the notes file and choose where
+  it lives. A bare name or relative path lands in the home directory, `~` and
+  absolute paths are accepted, and missing folders are created.
+- Saving switches the app to the new file, so autosave follows it. Writing over
+  an existing file asks for confirmation first.
+- The chosen path is remembered in `~/.config/pocket-notes.json` and reopened on
+  the next start; a missing or malformed config falls back to `~/notes.txt`.
+- The Notes footer shows the current file instead of the fixed `~/.notes.txt`
+  text.
+
 ## 2.0.0 — 2026-12-30
 
 - Converted from the CardputerZero framebuffer UI to an interactive terminal

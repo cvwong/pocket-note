@@ -115,3 +115,185 @@ class AppTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SaveAsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.notes = os.path.join(self.tmp.name, "notes.txt")
+        self.todos = os.path.join(self.tmp.name, "todos.json")
+        self.config = os.path.join(self.tmp.name, "pocket-notes.json")
+        self.app = main.App(self.notes, self.todos, self.config)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def type(self, text):
+        for ch in text:
+            self.app.handle_key("ENTER" if ch == "\n" else ch)
+
+    def type_prompt(self, text):
+        for ch in text:
+            self.app.handle_key(ch)
+
+    def read(self, path):
+        with open(path) as f:
+            return f.read()
+
+    def test_expand_path(self):
+        home = main.HOME_DIR
+        self.assertEqual(main.expand_path("  "), "")
+        self.assertEqual(main.expand_path("~/a.txt"), os.path.join(home, "a.txt"))
+        self.assertEqual(main.expand_path("a.txt"), os.path.join(home, "a.txt"))
+        self.assertEqual(main.expand_path("~/sub/a.txt"), os.path.join(home, "sub", "a.txt"))
+        self.assertEqual(main.expand_path("/abs/deep.txt"), "/abs/deep.txt")
+        self.assertEqual(main.expand_path("notes.txt\n"), os.path.join(home, "notes.txt"))
+
+    def test_ctrl_o_opens_prompt_with_just_the_filename(self):
+        self.type("Hi")
+        self.app.handle_key("CTRL_O")
+        self.assertEqual(self.app.prompt, "save")
+        self.assertEqual(self.app.prompt_text, "notes.txt")
+
+    def test_ctrl_o_is_ignored_on_the_todo_tab(self):
+        self.app.handle_key("TAB")
+        self.app.handle_key("CTRL_O")
+        self.assertIsNone(self.app.prompt)
+        self.assertEqual(self.app.draft, "")
+
+    def test_escape_cancels_the_prompt_without_quitting(self):
+        self.app.handle_key("CTRL_O")
+        self.app.handle_key("x")
+        self.assertIsNotNone(self.app.prompt)
+        quit_now = self.app.handle_key("ESC")
+        self.assertFalse(quit_now)          # ESC in the prompt is a cancel...
+        self.assertIsNone(self.app.prompt)
+        self.assertTrue(self.app.handle_key("ESC"))  # ...ESC outside still quits
+
+    def test_save_as_writes_to_a_new_path_and_switches(self):
+        target = os.path.join(self.tmp.name, "journal", "today.txt")
+        self.type("Hello")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(target)
+        self.app.handle_key("ENTER")
+        self.assertEqual(self.read(target), "Hello")
+        self.assertEqual(self.app.notes_path, target)
+        self.assertIsNone(self.app.prompt)
+        self.type("!")
+        self.assertEqual(self.read(target), "Hello!")   # autosave follows the new file
+
+    def test_chosen_path_is_remembered(self):
+        target = os.path.join(self.tmp.name, "kept.txt")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(target)
+        self.app.handle_key("ENTER")
+        self.assertEqual(json.loads(self.read(self.config)), {"notes_path": target})
+        self.assertEqual(main.App(None, self.todos, self.config).notes_path, target)
+
+    def test_overwrite_needs_a_second_enter(self):
+        other = os.path.join(self.tmp.name, "other.txt")
+        with open(other, "w") as f:
+            f.write("older text")
+        self.type("new")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(other)
+        self.app.handle_key("ENTER")
+        self.assertEqual(self.read(other), "older text")  # first ENTER asks only
+        self.assertIn("Overwrite", self.app.message)
+        self.app.handle_key("ENTER")
+        self.assertEqual(self.read(other), "new")
+        self.assertEqual(self.app.notes_path, other)
+
+    def test_saving_on_top_of_the_current_file_does_not_ask(self):
+        target = self.notes
+        self.type("same")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(target)
+        self.app.handle_key("ENTER")
+        self.assertEqual(self.read(target), "same")
+        self.assertNotIn("Overwrite", self.app.message)
+
+    def test_a_directory_is_refused_and_the_prompt_stays_open(self):
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(self.tmp.name)
+        self.app.handle_key("ENTER")
+        self.assertIn("directory", self.app.message)
+        self.assertEqual(self.app.prompt, "save")
+        self.assertEqual(self.app.notes_path, self.notes)
+
+    def test_empty_name_is_refused(self):
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.app.handle_key("ENTER")
+        self.assertIn("type a file name", self.app.message)
+        self.assertEqual(self.app.prompt, "save")
+
+    def test_unwritable_target_reports_an_error_and_keeps_the_prompt(self):
+        target = os.path.join(self.tmp.name, "file-as-dir")
+        with open(target, "w") as f:
+            f.write("x")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(os.path.join(target, "inner.txt"))  # parent is a file
+        self.app.handle_key("ENTER")
+        self.assertIn("Save failed", self.app.message)
+        self.assertEqual(self.app.prompt, "save")
+        self.assertEqual(self.app.notes_path, self.notes)
+
+    def test_bad_config_falls_back_to_the_default(self):
+        with open(self.config, "w") as f:
+            f.write("{not json")
+        self.assertEqual(main.App(None, self.todos, self.config).notes_path, main.NOTES_PATH)
+        with open(self.config, "w") as f:
+            json.dump({"notes_path": 5}, f)          # wrong type
+        self.assertEqual(main.App(None, self.todos, self.config).notes_path, main.NOTES_PATH)
+
+    def test_editing_the_name_after_the_question_cancels_the_overwrite(self):
+        other = os.path.join(self.tmp.name, "other.txt")
+        with open(other, "w") as f:
+            f.write("older text")
+        self.type("new")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(other)
+        self.app.handle_key("ENTER")
+        self.assertIn("Overwrite", self.app.message)
+        self.type("x")                     # target is no longer the same file
+        self.assertEqual(self.app.message, "")
+        self.app.handle_key("ENTER")
+        self.assertEqual(self.read(other), "older text")   # not overwritten
+
+    def test_confirm_does_not_carry_over_to_a_different_target(self):
+        a = os.path.join(self.tmp.name, "a.txt")
+        b = os.path.join(self.tmp.name, "b.txt")
+        for path in (a, b):
+            with open(path, "w") as f:
+                f.write("old")
+        self.app.handle_key("CTRL_O")
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(a)
+        self.app.handle_key("ENTER")       # asks about a
+        self.assertIn("Overwrite", self.app.message)
+        for _ in range(len(self.app.prompt_text)):
+            self.app.handle_key("BACKSPACE")
+        self.type_prompt(b)
+        self.app.handle_key("ENTER")       # must ask about b, not overwrite silently
+        self.assertEqual(self.read(b), "old")
+        self.assertIn("Overwrite", self.app.message)
+
+    def test_normalize_key_maps_ctrl_o(self):
+        self.assertEqual(main.normalize_key("\x0f"), "CTRL_O")

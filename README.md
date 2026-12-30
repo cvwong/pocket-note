@@ -1,8 +1,8 @@
 # Pocket Notes
 
 A terminal notes and todo app for the M5Stack CardputerZero, a Linux desktop,
-or any terminal you reach over SSH. Notes autosave to `~/notes.txt`; todos live
-in `~/todos.json`.
+or any terminal you reach over SSH. Notes autosave to `~/notes.txt` — or to any
+file you pick with **Save As** — and todos live in `~/todos.json`.
 
 ![Pocket Notes — Notes tab](screenshots/notes.png)
 
@@ -39,6 +39,27 @@ Everything typed is appended to `~/notes.txt` and saved after every key.
 `ENTER` adds a newline and `BACKSPACE` deletes the last character. Lines wrap
 to the terminal width and the newest lines stay in view.
 
+#### Save As
+
+| Key | Action |
+|-----|--------|
+| `Ctrl+O` | Open the Save As prompt (Notes tab only) |
+
+The prompt opens pre-filled with the current file name (for example
+`notes.txt`); `BACKSPACE` edits it and `ENTER` saves, `ESC` cancels without
+quitting. The name may be:
+
+- a bare name — `journal.txt` — which lands in your home directory;
+- a relative path — `notes/2026/today.txt` — also under your home directory;
+- `~` or an absolute path — `~/work/today.txt`, `/mnt/usb/today.txt`;
+- any of these with a folder that does not exist yet; it is created.
+
+The footer shows the resulting path as you type. Saving switches the app to the
+new file, so further edits autosave there. Writing over an existing file asks
+`Overwrite …? ENTER yes · ESC no` first. The chosen file is remembered in
+`~/.config/pocket-notes.json` and reopened on the next start; delete that file
+to go back to `~/notes.txt`.
+
 ### Todo
 
 ![Pocket Notes — Todo tab](screenshots/todo.png)
@@ -70,6 +91,8 @@ The package is MIT licensed (see [LICENSE](LICENSE)).
 - 1.1.0 added the Todo tab.
 - 2.0.0 replaced the CardputerZero framebuffer UI with this interactive
   terminal UI; `cz.py` and the Pillow dependency were removed.
+- 2.1.0 added Save As (`Ctrl+O`): write notes to any name and path, with the
+  choice remembered in `~/.config/pocket-notes.json`.
 - The last framebuffer version is commit `b0acd23`.
 
 ## Layout
