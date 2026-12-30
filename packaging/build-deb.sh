@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build a CardputerZero .deb for Pocket Notes from this repository.
-# Usage: ./packaging/build-deb.sh [version]   (default version 1.0.0)
+# Usage: ./packaging/build-deb.sh [version]   (default version 1.1.0)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${1:-${VERSION:-1.0.0}}"
+VERSION="${1:-${VERSION:-1.1.0}}"
 ARCH="${ARCH:-all}"
 BUILD="$ROOT/build/pocket-notes_${VERSION}_${ARCH}"
 OUT="$ROOT/dist"
@@ -30,7 +30,7 @@ Maintainer: cvwong <macwongcv@icloud.com>
 Depends: python3, python3-pil
 Section: utils
 Priority: optional
-Description: Type quick notes that save as you go
+Description: Type notes and todos that save as you go
 EOF
 
 mkdir -p "$OUT"
