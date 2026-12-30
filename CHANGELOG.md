@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.0 — 2026-12-30
+
+- Converted from the CardputerZero framebuffer UI to an interactive terminal
+  (curses) UI that also works in a desktop terminal or over SSH.
+- Removed `cz.py` and the Pillow dependency; only Python's standard library is
+  needed now.
+- Notes, todos, files and key bindings are unchanged: `TAB` switches tabs,
+  `ESC` quits, notes save after every key, and `~/todos.json` is written
+  atomically.
+- The desktop entry now uses `Terminal=true`, and the `.deb` depends only on
+  `python3`.
+- Added a standard-library `unittest` suite for the notes/todo/key logic.
+- The last framebuffer version is commit `b0acd23`.
+
 ## 1.1.0 — 2026-12-30
 
 - Added the **Todo** tab: browse, add, complete and delete todos.

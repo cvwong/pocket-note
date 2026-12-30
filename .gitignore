@@ -1,6 +1,5 @@
 __pycache__/
 *.pyc
-preview.png
 build/
 dist/
 *.deb

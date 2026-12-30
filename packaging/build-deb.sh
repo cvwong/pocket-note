@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build a CardputerZero .deb for Pocket Notes from this repository.
-# Usage: ./packaging/build-deb.sh [version]   (default version 1.1.0)
+# Build a .deb for Pocket Notes from this repository.
+# Usage: ./packaging/build-deb.sh [version]   (default version 2.0.0)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${1:-${VERSION:-1.1.0}}"
+VERSION="${1:-${VERSION:-2.0.0}}"
 ARCH="${ARCH:-all}"
 BUILD="$ROOT/build/pocket-notes_${VERSION}_${ARCH}"
 OUT="$ROOT/dist"
@@ -17,7 +17,6 @@ mkdir -p "$BUILD/DEBIAN" \
          "$BUILD/usr/share/APPLaunch/share/images"
 
 install -m 644 "$ROOT/main.py" "$BUILD/usr/share/APPLaunch/apps/pocket-notes/main.py"
-install -m 644 "$ROOT/cz.py" "$BUILD/usr/share/APPLaunch/apps/pocket-notes/cz.py"
 install -m 755 "$ROOT/packaging/pocket-notes" "$BUILD/usr/share/APPLaunch/bin/pocket-notes"
 install -m 644 "$ROOT/packaging/pocket-notes.desktop" "$BUILD/usr/share/APPLaunch/applications/pocket-notes.desktop"
 install -m 644 "$ROOT/assets/pocket-notes.png" "$BUILD/usr/share/APPLaunch/share/images/pocket-notes.png"
@@ -27,10 +26,10 @@ Package: pocket-notes
 Version: ${VERSION}
 Architecture: ${ARCH}
 Maintainer: cvwong <macwongcv@icloud.com>
-Depends: python3, python3-pil
+Depends: python3
 Section: utils
 Priority: optional
-Description: Type notes and todos that save as you go
+Description: Terminal notes and todos that save as you go
 EOF
 
 mkdir -p "$OUT"
