@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Pocket Notes
+Exec=/usr/share/APPLaunch/bin/pocket-notes
+Terminal=false
+Icon=share/images/pocket-notes.png
+Type=Application
