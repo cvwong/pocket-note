@@ -4,20 +4,7 @@ A terminal notes and todo app for the M5Stack CardputerZero, a Linux desktop,
 or any terminal you reach over SSH. Notes autosave to `~/notes.txt`; todos live
 in `~/todos.json`.
 
-```text
- Notes  Todo                                                           1/4 done
-────────────────────────────────────────────────────────────────────────────────
- [ ] Buy milk
- [x] Ship the app
- [ ] Call mom
- [ ] Read book
-
-
-
-
- New:
-            ENTER add · SPACE done · DEL del · TAB notes · ESC quit
-```
+![Pocket Notes — Notes tab](screenshots/notes.png)
 
 ## Requirements
 
@@ -54,6 +41,8 @@ to the terminal width and the newest lines stay in view.
 
 ### Todo
 
+![Pocket Notes — Todo tab](screenshots/todo.png)
+
 | Key | Action |
 |-----|--------|
 | type | Start a new todo draft |
@@ -89,6 +78,7 @@ The package is MIT licensed (see [LICENSE](LICENSE)).
 |------|---------|
 | `main.py` | The whole app: data, keys and curses drawing |
 | `tests/` | Unit tests for notes, todos, wrapping and key handling |
+| `screenshots/` | README screenshots of the Notes and Todo tabs |
 | `assets/pocket-notes.png` | App icon for the desktop entry |
 | `packaging/` | Launcher, `.desktop` entry (`Terminal=true`) and `.deb` build script |
 
